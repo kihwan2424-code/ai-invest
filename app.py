@@ -7,7 +7,11 @@ import exchange_calendars as xc
 from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
 from sklearn.metrics import mean_absolute_error, accuracy_score
 
-st.set_page_config(     page_title="VISION ALPHA",     page_icon="로고.png",     layout="wide" )
+st.set_page_config(
+    page_title="VISION ALPHA",
+    page_icon="가로형 로고.png",
+    layout="wide"
+)
 MARKETS = {
  '한국 주식': dict(zip(['삼성전자','SK하이닉스','현대자동차','LG에너지솔루션','NAVER','카카오'], ['005930.KS','000660.KS','005380.KS','373220.KS','035420.KS','035720.KS'])),
  '미국 주식': dict(zip(['애플','엔비디아','테슬라','마이크로소프트','아마존','구글','메타','AMD','브로드컴','팔란티어'], ['AAPL','NVDA','TSLA','MSFT','AMZN','GOOGL','META','AMD','AVGO','PLTR'])),
@@ -74,10 +78,10 @@ def analyze(ticker, years, target, kind):
     price = float(df.Close.iloc[-1])
     return dict(price=price, forecast=price*(1+change), change=change, probability=prob, mae=mae, baseline=baseline, accuracy=accuracy, direction_base=direction_base, date=str(df.index[-1].date()), next_date=str(next_date.date()), count=len(train), history=df.Close.tail(60))
 
-st.title('📈 VISION ALPHA')
+st.image("로고.png", use_container_width=True)
 st.caption('Random Forest 기반 주식 · ETF · 암호화폐 분석')
 with st.sidebar:
-    st.image("로고.png", width=100)
+    st.image("가로형 로고.png", width=100)
     market = st.selectbox('시장', list(MARKETS))
     name = st.selectbox('종목', list(MARKETS[market]))
     custom = st.text_input('티커 직접 입력 (선택)')
