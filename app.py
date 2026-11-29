@@ -81,7 +81,7 @@ def analyze(ticker, years, target, kind):
 st.image("로고.png", use_container_width=True)
 st.caption('Random Forest 기반 주식 · ETF · 암호화폐 분석')
 with st.sidebar:
-    st.image("가로형 로고.png", width=100)
+    st.image("가로형 로고.png", width=600)
     market = st.selectbox('시장', list(MARKETS))
     name = st.selectbox('종목', list(MARKETS[market]))
     custom = st.text_input('티커 직접 입력 (선택)')
