@@ -1,3 +1,67 @@
+import streamlit as st
+import yfinance as yf
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+
+
+# 단타 데이터 수집 및 지표 계산
+@st.cache_data(ttl=60, show_spinner=False)
+def load_indicators(ticker, interval, kind, period=None):
+
+    period = period or ("5d" if interval == "1m" else "30d")
+
+    df = yf.download(
+        ticker,
+        period=period,
+        interval=interval,
+        auto_adjust=True,
+        progress=False,
+        prepost=False
+    )
+
+    if df.empty:
+        raise ValueError("주가 데이터를 가져올 수 없습니다.")
+
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+
+    df = df[
+        ["Open", "High", "Low", "Close", "Volume"]
+    ].dropna().sort_index().copy()
+
+    timezone = (
+        "Asia/Seoul" if kind == "한국"
+        else "UTC" if kind == "코인"
+        else "America/New_York"
+    )
+
+    if df.index.tz is None:
+        df.index = df.index.tz_localize(timezone)
+
+    df.index = df.index.tz_convert(timezone)
+
+    # 아직 완료되지 않은 캔들 제외
+    minutes = int(interval.replace("m", ""))
+
+    now = pd.Timestamp.now(tz=timezone)
+
+    df = df[
+        df.index + pd.Timedelta(minutes=minutes) <= now
+    ].copy()
+
+    if len(df) < 80:
+        raise ValueError("분봉 데이터가 부족합니다.")
+
+    # 이동평균선
+    df["EMA5"] = df.Close.ewm(
+        span=5, adjust=False
+    ).mean()
+
+    df["EMA20"] = df.Close.ewm(
+        span=20, adjust=False
+    ).mean()
+
     df["EMA60"] = df.Close.ewm(
         span=60, adjust=False
     ).mean()
@@ -30,131 +94,3 @@
 
     df["Signal"] = df.MACD.ewm(
         span=9, adjust=False
-    ).mean()
-
-    # 볼린저밴드
-    df["BB_MID"] = df.Close.rolling(20).mean()
-
-    std = df.Close.rolling(20).std()
-
-    df["BB_UPPER"] = df.BB_MID + 2 * std
-    df["BB_LOWER"] = df.BB_MID - 2 * std
-
-    # 거래일별 VWAP
-    typical = (
-        df.High + df.Low + df.Close
-    ) / 3
-
-    session = df.index.normalize()
-
-    cumulative_volume = (
-        df.Volume.groupby(session).cumsum()
-    )
-
-    df["VWAP"] = (
-        (typical * df.Volume)
-        .groupby(session).cumsum()
-        / cumulative_volume.replace(0, np.nan)
-    )
-
-    # ATR
-    previous_close = df.Close.shift(1)
-
-    tr = pd.concat([
-        df.High - df.Low,
-        (df.High - previous_close).abs(),
-        (df.Low - previous_close).abs()
-    ], axis=1).max(axis=1)
-
-    df["ATR"] = tr.ewm(
-        alpha=1/14, adjust=False
-    ).mean()
-
-    # 거래량 변화
-    df["Volume_Ratio"] = (
-        df.Volume /
-        df.Volume.shift(1).rolling(20).mean()
-    )
-
-    # 지지선 및 저항선
-    df["Support"] = (
-        df.Low.shift(1).rolling(20).min()
-    )
-
-    df["Resistance"] = (
-        df.High.shift(1).rolling(20).max()
-    )
-
-    df = df.replace(
-        [np.inf, -np.inf], np.nan
-    )
-
-    return df
-
-
-def score_bar(latest, previous):
-    required = [
-        "EMA5", "EMA20", "EMA60",
-        "RSI", "MACD", "Signal",
-        "VWAP", "ATR", "Volume_Ratio",
-        "BB_UPPER", "Support", "Resistance"
-    ]
-
-    if latest[required].isna().any():
-        return None, []
-
-    price = float(latest.Close)
-    atr = float(latest.ATR)
-
-    if price <= 0 or atr <= 0:
-        return None, []
-
-    score = 0
-    reasons = []
-
-    # EMA 추세: 25점
-    if latest.EMA5 > latest.EMA20 > latest.EMA60:
-        score += 25
-        reasons.append("단기·중기 이동평균선 정배열 (+25)")
-    elif latest.EMA5 > latest.EMA20:
-        score += 12
-        reasons.append("단기 이동평균선 상승 (+12)")
-    else:
-        reasons.append("이동평균선 상승 조건 미충족")
-
-    # RSI: 15점
-    if 45 <= latest.RSI <= 65:
-        score += 15
-        reasons.append("RSI 상승 여력 구간 (+15)")
-    elif 35 <= latest.RSI < 45:
-        score += 5
-        reasons.append("RSI 중립 이하 구간 (+5)")
-    elif latest.RSI > 70:
-        reasons.append("RSI 과매수 주의")
-    else:
-        reasons.append("RSI 진입 조건 미충족")
-
-    # MACD: 20점
-    if latest.MACD > latest.Signal:
-        score += 20
-        reasons.append("MACD 상승 모멘텀 (+20)")
-    else:
-        reasons.append("MACD 하락 모멘텀")
-
-    # VWAP: 15점
-    if price > latest.VWAP:
-        score += 15
-        reasons.append("VWAP 상단 유지 (+15)")
-    else:
-        reasons.append("VWAP 하단 위치")
-
-    # 거래량: 15점
-    if (
-        latest.Volume_Ratio >= 1.5
-        and latest.Close > previous.Close
-    ):
-        score += 15
-        reasons.append("상승과 거래량 증가 동반 (+15)")
-    elif (
-        latest.Volume_Ratio >= 1
-        and latest.Close > previous.Close
