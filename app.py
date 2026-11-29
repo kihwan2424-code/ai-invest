@@ -1,5 +1,6 @@
 import streamlit as st
 from day_trading import show_day_trading
+from backtest import show_backtest
 import yfinance as yf
 import pandas as pd
 import numpy as np
@@ -178,7 +179,11 @@ st.divider()
 # 분석 모드 선택
 mode = st.radio(
     "분석 모드",
-    ["AI 주가 예측", "단타 타이밍 분석"],
+    [
+        "AI 주가 예측",
+        "단타 타이밍 분석",
+        "단타 백테스트"
+    ],
     horizontal=True,
     label_visibility="collapsed"
 )
@@ -187,6 +192,10 @@ st.divider()
 
 if mode == "단타 타이밍 분석":
     show_day_trading(MARKETS)
+    st.stop()
+
+if mode == "단타 백테스트":
+    show_backtest(MARKETS)
     st.stop()
 
 # 종목 선택
