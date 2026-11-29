@@ -121,7 +121,6 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # 메인 로고
-st.image("로고.png", use_container_width=True)
 
 # VISION ALPHA 모바일 UI
 st.markdown("""
