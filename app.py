@@ -1,4 +1,5 @@
 import streamlit as st
+from day_trading import show_day_trading
 import yfinance as yf
 import pandas as pd
 import numpy as np
@@ -173,6 +174,20 @@ st.caption(
 )
 
 st.divider()
+
+# 분석 모드 선택
+mode = st.radio(
+    "분석 모드",
+    ["AI 주가 예측", "단타 타이밍 분석"],
+    horizontal=True,
+    label_visibility="collapsed"
+)
+
+st.divider()
+
+if mode == "단타 타이밍 분석":
+    show_day_trading(MARKETS)
+    st.stop()
 
 # 종목 선택
 st.subheader("AI 시장 분석")
