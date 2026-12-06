@@ -94,3 +94,35 @@ def show_backtest(MARKETS):
     if st.button('백테스트 실행', type='primary', use_container_width=True):
         try:
             with st.spinner('과거 매매 검증 중...'):
+                df = load_indicators(ticker, interval, kind, '7d' if interval=='1m' else '60d')
+                now = pd.Timestamp.now(tz=df.index.tz)
+                # Exclude current local date, even if the market has closed.
+                df = df[df.index.normalize() < now.normalize()]
+                trades, curve = simulate(df, capital, threshold, stop, target, fee, slip, interval, kind, days)
+                st.session_state['bt_result'] = (key, trades, curve)
+        except Exception as e:
+            st.session_state.pop('bt_result', None)
+            st.error(str(e))
+    result = st.session_state.get('bt_result')
+    if not result or result[0]!=key:
+        return
+    _, trades, curve = result
+    st.caption(f'실제 검증 범위: {curve.index[0]} ~ {curve.index[-1]}')
+    st.metric('누적 수익률', f'{curve.iloc[-1]/capital-1:+.2%}')
+    a,b=st.columns(2)
+    a.metric('최종 자산', f'{curve.iloc[-1]:,.2f} {currency}')
+    b.metric('최대 낙폭 (분봉 종가 기준)', f'{(curve/curve.cummax()-1).min():.2%}')
+    a,b=st.columns(2)
+    a.metric('총 거래', len(trades))
+    b.metric('승률', f'{(trades["손익"]>0).mean():.1%}' if len(trades) else '—')
+    if len(trades):
+        gains=trades.loc[trades['손익']>0,'손익'].sum()
+        losses=-trades.loc[trades['손익']<0,'손익'].sum()
+        a,b=st.columns(2)
+        a.metric('평균 거래 수익률', f'{trades["수익률(%)"].mean():+.2f}%')
+        b.metric('Profit Factor', f'{gains/losses:.2f}' if losses else ('∞' if gains else '—'))
+    fig=go.Figure(go.Scatter(x=curve.index.tz_convert('Asia/Seoul'), y=(curve/capital-1)*100, line=dict(color='#D4AF37')))
+    fig.update_layout(template='plotly_dark', height=320, yaxis_title='수익률 (%)', margin=dict(l=10,r=10,t=15,b=10))
+    st.plotly_chart(fig,use_container_width=True)
+    if len(trades):
+        st.dataframe(trades,use_container_width=True)
