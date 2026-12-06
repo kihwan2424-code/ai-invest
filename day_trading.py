@@ -94,3 +94,8 @@ def load_indicators(ticker, interval, kind, period=None):
 
     df["Signal"] = df.MACD.ewm(
         span=9, adjust=False
+    ).mean()
+ # 볼린저밴드
+    df["BB_MID"] = df.Close.rolling(20).mean()
+
+    std = df.Close.rolling(20).std()
