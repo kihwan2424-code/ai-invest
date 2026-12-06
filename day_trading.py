@@ -1,96 +1,128 @@
-import streamlit as st
-import yfinance as yf
-import pandas as pd
-import numpy as np
-import plotly.graph_objects as go
-
-
-# 단타 데이터 수집 및 지표 계산
-@st.cache_data(ttl=60, show_spinner=False)
-def load_indicators(ticker, interval, kind, period=None):
-
-    period = period or ("5d" if interval == "1m" else "30d")
-
-    df = yf.download(
-        ticker,
-        period=period,
-        interval=interval,
-        auto_adjust=True,
-        progress=False,
-        prepost=False
     )
 
-    if df.empty:
-        raise ValueError("주가 데이터를 가져올 수 없습니다.")
+    fig = go.Figure()
 
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = df.columns.get_level_values(0)
+    fig.add_trace(go.Candlestick(
+        x=labels,
+        open=df.Open,
+        high=df.High,
+        low=df.Low,
+        close=df.Close,
+        name="주가",
+        increasing_line_color="#4ADE80",
+        decreasing_line_color="#F87171"
+    ))
 
-    df = df[
-        ["Open", "High", "Low", "Close", "Volume"]
-    ].dropna().sort_index().copy()
+    for column, color in [
+        ("EMA5", "#D4AF37"),
+        ("EMA20", "#60A5FA"),
+        ("EMA60", "#C084FC"),
+        ("VWAP", "#F5F7FA"),
+        ("BB_UPPER", "#64748B"),
+        ("BB_LOWER", "#64748B")
+    ]:
+        fig.add_scatter(
+            x=labels,
+            y=df[column],
+            mode="lines",
+            name=column,
+            line=dict(color=color, width=1.3)
+        )
 
-    timezone = (
-        "Asia/Seoul" if kind == "한국"
-        else "UTC" if kind == "코인"
-        else "America/New_York"
+    if not r["stale"] and r["score"] >= 65:
+
+        fig.add_hline(
+            y=r["target"],
+            line_dash="dash",
+            line_color="#4ADE80",
+            annotation_text="목표가"
+        )
+
+        fig.add_hline(
+            y=r["stop"],
+            line_dash="dash",
+            line_color="#F87171",
+            annotation_text="손절가"
+        )
+
+    fig.update_layout(
+        template="plotly_dark",
+        height=380,
+        paper_bgcolor="#0B111D",
+        plot_bgcolor="#0B111D",
+        xaxis_rangeslider_visible=False,
+        margin=dict(l=10, r=10, t=20, b=10),
+        legend=dict(
+            orientation="h",
+            y=-0.25
+        )
     )
 
-    if df.index.tz is None:
-        df.index = df.index.tz_localize(timezone)
+    fig.update_xaxes(
+        type="category",
+        nticks=5
+    )
 
-    df.index = df.index.tz_convert(timezone)
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        config={"displayModeBar": False}
+    )
 
-    # 아직 완료되지 않은 캔들 제외
-    minutes = int(interval.replace("m", ""))
+    # 기술적 지표
+    with st.expander("📊 기술적 지표 상세 분석"):
 
-    now = pd.Timestamp.now(tz=timezone)
+        a, b = st.columns(2)
 
-    df = df[
-        df.index + pd.Timedelta(minutes=minutes) <= now
-    ].copy()
+        a.metric(
+            "RSI",
+            f'{r["rsi"]:.1f}'
+        )
 
-    if len(df) < 80:
-        raise ValueError("분봉 데이터가 부족합니다.")
+        b.metric(
+            "MACD",
+            f'{r["macd"]:.6g}'
+        )
 
-    # 이동평균선
-    df["EMA5"] = df.Close.ewm(
-        span=5, adjust=False
-    ).mean()
+        c, d = st.columns(2)
 
-    df["EMA20"] = df.Close.ewm(
-        span=20, adjust=False
-    ).mean()
+        c.metric(
+            "VWAP",
+            money(r["vwap"])
+        )
 
-    df["EMA60"] = df.Close.ewm(
-        span=60, adjust=False
-    ).mean()
+        d.metric(
+            "ATR",
+            money(r["atr"])
+        )
 
-    # RSI
-    delta = df.Close.diff()
+        e, f = st.columns(2)
 
-    gain = delta.clip(lower=0).ewm(
-        alpha=1/14, adjust=False
-    ).mean()
+        e.metric(
+            "지지선",
+            money(r["support"])
+        )
 
-    loss = (-delta.clip(upper=0)).ewm(
-        alpha=1/14, adjust=False
-    ).mean()
+        f.metric(
+            "저항선",
+            money(r["resistance"])
+        )
 
-    df["RSI"] = (
-        100 * gain / (gain + loss)
-    ).fillna(50)
+        st.metric(
+            "최근 20봉 대비 거래량",
+            f'{r["volume_ratio"]:.2f}배'
+        )
 
-    # MACD
-    ema12 = df.Close.ewm(
-        span=12, adjust=False
-    ).mean()
+    # 신호 판단 근거
+    st.subheader("매매 신호 판단 근거")
 
-    ema26 = df.Close.ewm(
-        span=26, adjust=False
-    ).mean()
+    for reason in r["reasons"]:
+        st.write("• " + reason)
 
-    df["MACD"] = ema12 - ema26
-
-    df["Signal"] = df.MACD.ewm(
-        span=9, adjust=False
+    st.caption(
+        "무료 시세는 지연될 수 있습니다. "
+        "본 기능은 백테스트되지 않은 규칙 기반 "
+        "모의투자용 분석입니다. "
+        "수수료, 슬리피지, 체결 가능성은 "
+        "반영하지 않습니다."
+    )
